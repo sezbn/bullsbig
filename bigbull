@@ -1,0 +1,189 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+JSON_SOURCES = [
+    ("Cloudstream Repo", "https://repo.bigbullapp.com/repo.json"),
+    ("Nuvio Plugins", "https://repo.bigbullapp.com/nuvio/manifest.json"),
+    ("BigBull Katalog Manifest", "https://katalog.bigbullapp.com/manifest.json"),
+    ("BigBull Collections", "https://katalog.bigbullapp.com/collections.json"),
+]
+
+OUTPUT_FILE = Path("playlist_bigbull.m3u")
+REPORT_FILE = Path("rapport_bigbull.txt")
+
+CHECK_STREAMS = True
+SKIP_DEAD = True
+TIMEOUT_SECONDS = 5.0
+MAX_WORKERS = 10
+USER_AGENT = "Mozilla/5.0"
+
+URL_KEYS = ("url", "stream_url", "link", "src", "m3u8", "hls", "video_url", "stream")
+NAME_KEYS = ("name", "title", "channel_name", "label", "id")
+LOGO_KEYS = ("logo", "tvg_logo", "icon", "poster", "image", "background")
+GROUP_KEYS = ("group", "group-title", "category", "genre", "type")
+
+IGNORED_EXTENSIONS = (
+    ".json", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".ico",
+    ".js", ".css", ".html", ".md", ".apk", ".zip", ".cs3",
+)
+
+
+def fetch_json(url: str) -> object:
+    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urlopen(req, timeout=20) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    return json.loads(raw)
+
+
+def is_candidate_stream_url(url: str) -> bool:
+    u = url.strip()
+    parsed = urlparse(u)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    path_lower = parsed.path.lower()
+    if path_lower.endswith(IGNORED_EXTENSIONS):
+        return False
+    # Ignore les routes d'interface / SPA
+    if parsed.path in ("", "/") and parsed.fragment:
+        return False
+    return True
+
+
+def extract_streams(node: object, default_group: str, out: list[tuple[str, str]]) -> None:
+    if isinstance(node, list):
+        for elem in node:
+            extract_streams(elem, default_group, out)
+        return
+
+    if not isinstance(node, dict):
+        return
+
+    # Repère une URL candidate uniquement sur les clés orientées flux
+    url = next(
+        (
+            str(node[k]).strip()
+            for k in URL_KEYS
+            if isinstance(node.get(k), str) and is_candidate_stream_url(node[k])
+        ),
+        "",
+    )
+    if url:
+        name = next(
+            (str(node[k]).strip() for k in NAME_KEYS if isinstance(node.get(k), str) and node[k].strip()),
+            "Flux",
+        )
+        group = next(
+            (str(node[k]).strip() for k in GROUP_KEYS if isinstance(node.get(k), str) and node[k].strip()),
+            default_group,
+        )
+        logo = next(
+            (str(node[k]).strip() for k in LOGO_KEYS if isinstance(node.get(k), str) and node[k].strip()),
+            "",
+        )
+        logo_attr = f' tvg-logo="{logo}"' if logo else ""
+        extinf = f'#EXTINF:-1{logo_attr} group-title="{group}",{name}'
+        out.append((extinf, url))
+
+    for value in node.values():
+        if isinstance(value, (dict, list)):
+            extract_streams(value, default_group, out)
+
+
+def check_url(url: str) -> tuple[bool, str]:
+    headers = {"User-Agent": USER_AGENT, "Range": "bytes=0-1023"}
+    for method in ("HEAD", "GET"):
+        req = Request(url, headers=headers, method=method)
+        try:
+            with urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+                status = getattr(resp, "status", None) or resp.getcode()
+                content_type = (resp.headers.get("Content-Type") or "").lower()
+                if status and 200 <= status < 400:
+                    if "text/html" in content_type or "application/json" in content_type:
+                        return False, f"NON-MEDIA-{status}"
+                    if method == "GET":
+                        resp.read(128)
+                    return True, f"HTTP-{status}"
+                if method == "HEAD" and status in (403, 405, 501):
+                    continue
+                return False, f"HTTP-{status}"
+        except HTTPError as err:
+            if method == "HEAD" and err.code in (403, 405, 501):
+                continue
+            return False, f"HTTP-{err.code}"
+        except TimeoutError:
+            return False, "TIMEOUT"
+        except (URLError, ValueError, OSError) as err:
+            return False, f"ERR-{type(err).__name__}"
+    return False, "UNREACHABLE"
+
+
+def main() -> None:
+    report_lines = ["=== RAPPORT BIGBULL / NUVIO ==="]
+    seen_urls: set[str] = set()
+    candidates: list[tuple[str, str]] = []
+
+    for label, source_url in JSON_SOURCES:
+        try:
+            data = fetch_json(source_url)
+            found: list[tuple[str, str]] = []
+            extract_streams(data, label, found)
+            added = 0
+            for extinf, stream_url in found:
+                if stream_url not in seen_urls:
+                    seen_urls.add(stream_url)
+                    candidates.append((extinf, stream_url))
+                    added += 1
+            report_lines.append(f"[OK] {label} : {len(found)} URL(s) candidate(s), {added} unique(s)")
+        except Exception as err:
+            report_lines.append(f"[ERREUR] {label} -> {type(err).__name__}: {err}")
+
+    ok_entries: list[tuple[str, str]] = []
+    failed_lines: list[str] = []
+
+    if CHECK_STREAMS and candidates:
+        results: dict[int, tuple[bool, str]] = {}
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+            futures = {pool.submit(check_url, url): idx for idx, (_, url) in enumerate(candidates)}
+            for fut in as_completed(futures):
+                idx = futures[fut]
+                try:
+                    results[idx] = fut.result()
+                except Exception as err:
+                    results[idx] = (False, f"EXC-{type(err).__name__}")
+
+        for idx, (extinf, url) in enumerate(candidates):
+            ok, reason = results[idx]
+            if ok:
+                ok_entries.append((extinf, url))
+            else:
+                name = extinf.rsplit(",", 1)[1].strip() if "," in extinf else "Flux"
+                failed_lines.append(f"  - [{reason}] {name} -> {url}")
+                if not SKIP_DEAD:
+                    ok_entries.append((extinf, url))
+    else:
+        ok_entries = candidates
+
+    report_lines.append("")
+    report_lines.append(f"Total candidates : {len(candidates)}")
+    report_lines.append(f"Flux valides     : {len(ok_entries)}")
+    report_lines.append(f"Échecs / ignorés : {len(failed_lines)}")
+    if failed_lines:
+        report_lines.append("\nDétail des échecs :")
+        report_lines.extend(failed_lines)
+
+    REPORT_FILE.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
+    print("\n".join(report_lines))
+
+    out_lines = ["#EXTM3U"]
+    for extinf, url in ok_entries:
+        out_lines.append(extinf)
+        out_lines.append(url)
+    OUTPUT_FILE.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
