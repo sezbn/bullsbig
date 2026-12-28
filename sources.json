@@ -1,8 +1,25 @@
 [
   {
-    "name": "bein Gurme (185.244.37.56)",
+    "name": "bein Gurme ",
     "group": "Belgesel TR",
     "logo": "",
     "url": "http://185.244.37.56:8008/sunshine/T8GJmMYPLbYfnwtgkR2aw4FL-kbjIrP2VjxNDtT51l5VFnO8JNBLMbQ8woLr0Ip4YwzEJ3geyT0uKc4RG4iPVONQfH-a-CTMMSI8cY6XY47lR407lSRz0OmeQ3Max38wyA6iommNPagopgKvCSWsqzJ3-KWIgTvN9UftXiX6MakR6q5S7oIVUo9gP0Jb3zD_aRujGLPobe5zsFCb-tWp66ODicWU1ks6cuyXJOgjgsXABEo1AkgwjEISozDylxIH/hls/index.m3u8"
-  }
+  },
+{
+    "name": "Bein Sport1 ",
+    "group": "Sport TR",
+    "logo": "",
+    "url": "http://109.205.187.150:8008/sunshine/MwXJQAb3DX-QVZC6-_3u0ZsK1iWi7F0m4lh1kYIXs09mOXSHefjZDwXc8BOPp9JEMFOu4Ivys8E3b2onQwZT_pFlsINloKFtVtlplv9yU15JnGQZkb1yqHbU0QS9Pg875WImfoR4hD-pyDbhf_by2eQkmbGEzpJn3YeBinycImS55wLcvRRGop1tyfpQl8bl6_Rpn9-jIdkkNlZP4nW9kPGHSuu_hlPU1i9eWulGJqTqMZYJ18pC-7UZhuYmb8Yi/hls/index.m3u8"
+  },
+
+"name": "Bein Sport2 ",
+    "group": "Sport TR",
+    "logo": "",
+    "url": " http://31.43.191.140:8008/sunshine/95Qgvqg4Qp7Lwj6f7If-c_b55_q0POqeaZ97LjNoiQ5oewyslVgzHVETtyN-FancxVR0_lmT-xwFFTBhvqEvGkFEADccNr7m1_ryO2cx0i6WTavltMNRGv0DcYYG-ofWBCQ-DlbW_fiU7QdSca7iDTq6bVLYXdQbNRRww6TJpUQRz2GQQUkk5VPX7SEp2E9h90Umo3py-7zMBMVTADpb-g9IcafAEgaptbHOZ7DBW9Ukb27T3Wy0y_XN3twJZMUM/hls/index.m3u8"
+  },
+  "name": "Star tv ",
+    "group": "Uluasal TR",
+    "logo": "",
+    "url": " http://109.205.187.150:8008/sunshine/UJLHcuNv4ivWZdYo5keXyRezPAAqZpXgDhQeUtN5WsSxa7o7SPrK1azKnREtsm__HAqIkGa73QjBORsA3Y79ZMJm4iCOklZqedWGVxZfaA2pUKYH41NMDIWlFHX_mrFOq0HO4hufaWhbSFToL9M6vlWyAhLUpqI3EKjt3M8hwkssu6506OGD_XsvxcWhU84M7bLFjHwxFvmg-jf-7iv-BD4K2sg_b5qXG_TPcBlQuihD7WVZtaWFFm0ENy9qBMvC/hls/index.m3u8"
+  },
 ]
