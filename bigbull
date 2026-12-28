@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 JSON_SOURCES = [
-    ("Sources JSON local", "sources.json"),
+    ("Sources locales", "sources.json"),
     ("Cloudstream Repo", "https://repo.bigbullapp.com/repo.json"),
     ("Nuvio Plugins", "https://repo.bigbullapp.com/nuvio/manifest.json"),
     ("BigBull Katalog Manifest", "https://katalog.bigbullapp.com/manifest.json"),
@@ -16,8 +16,9 @@ JSON_SOURCES = [
 OUTPUT_FILE = Path("playlist_bigbull.m3u")
 REPORT_FILE = Path("rapport_bigbull.txt")
 
-CHECK_STREAMS = True
-SKIP_DEAD = True
+# Contrôle désactivé pour ne plus bloquer/supprimer vos chaînes locales (ex: port :8008)
+CHECK_STREAMS = False
+SKIP_DEAD = False
 TIMEOUT_SECONDS = 5.0
 MAX_WORKERS = 10
 USER_AGENT = "Mozilla/5.0"
@@ -33,8 +34,20 @@ IGNORED_EXTENSIONS = (
 )
 
 
-def fetch_json(url: str) -> object:
-    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+def fetch_json(source: str) -> object:
+    if not source.startswith(("http://", "https://")):
+        path = Path(source)
+        if not path.exists():
+            raise FileNotFoundError(f"Fichier introuvable : {path}")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    req = Request(
+        source,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json, text/plain, */*",
+        },
+    )
     with urlopen(req, timeout=20) as resp:
         raw = resp.read().decode("utf-8", errors="replace")
     return json.loads(raw)
@@ -48,7 +61,6 @@ def is_candidate_stream_url(url: str) -> bool:
     path_lower = parsed.path.lower()
     if path_lower.endswith(IGNORED_EXTENSIONS):
         return False
-    # Ignore les routes d'interface / SPA
     if parsed.path in ("", "/") and parsed.fragment:
         return False
     return True
@@ -63,7 +75,6 @@ def extract_streams(node: object, default_group: str, out: list[tuple[str, str]]
     if not isinstance(node, dict):
         return
 
-    # Repère une URL candidate uniquement sur les clés orientées flux
     url = next(
         (
             str(node[k]).strip()
@@ -95,8 +106,10 @@ def extract_streams(node: object, default_group: str, out: list[tuple[str, str]]
 
 
 def check_url(url: str) -> tuple[bool, str]:
-    headers = {"User-Agent": USER_AGENT, "Range": "bytes=0-1023"}
     for method in ("HEAD", "GET"):
+        headers = {"User-Agent": USER_AGENT}
+        if method == "GET":
+            headers["Range"] = "bytes=0-1023"
         req = Request(url, headers=headers, method=method)
         try:
             with urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
