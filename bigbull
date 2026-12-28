@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 JSON_SOURCES = [
+    ("Source JSON local", "source.json"),
     ("Cloudstream Repo", "https://repo.bigbullapp.com/repo.json"),
     ("Nuvio Plugins", "https://repo.bigbullapp.com/nuvio/manifest.json"),
     ("BigBull Katalog Manifest", "https://katalog.bigbullapp.com/manifest.json"),
